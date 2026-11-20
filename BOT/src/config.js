@@ -17,6 +17,21 @@ function value(env, name) {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 }
 
+/** Lesezugang (lib/lesezugang.js): null, wenn BOT_LESE_PORT fehlt. @throws {ConfigError} bei ungültigen Werten */
+function lesezugangAus(env) {
+  const port = value(env, 'BOT_LESE_PORT');
+  if (port === null) return null;
+  const nummer = Number(port);
+  if (!Number.isInteger(nummer) || nummer < 1 || nummer > 65535) {
+    throw new ConfigError(`BOT_LESE_PORT ist keine gültige Portnummer: ${port}`);
+  }
+  const token = value(env, 'BOT_LESE_TOKEN');
+  if (token === null || token.length < 32) {
+    throw new ConfigError('BOT_LESE_TOKEN fehlt oder ist kürzer als 32 Zeichen (erzeugen mit openssl rand -hex 32)');
+  }
+  return { port: nummer, token };
+}
+
 /** Prüft die Pflichtwerte und liefert alle Einstellungen als Objekt. @throws {ConfigError} */
 export function readConfig(env = process.env) {
   const missing = Object.keys(REQUIRED).filter((name) => value(env, name) === null);
@@ -51,6 +66,8 @@ export function readConfig(env = process.env) {
     imageDir: (value(env, 'IMAGE_DIR') ?? fileURLToPath(new URL('../../storage/images', import.meta.url))).replace(/[\\/]+$/, ''),
     // Automod und Nachrichten-Protokoll brauchen den Intent "Message Content" (Developer Portal -> Bot); ohne diesen Schalter bleiben sie aus
     messageContent: ['1', 'true', 'yes', 'on'].includes((value(env, 'BOT_MESSAGE_CONTENT') ?? '').toLowerCase()),
+    // Lesezugang für ein anderes Programm im Heimnetz (nur mit BOT_LESE_PORT und BOT_LESE_TOKEN)
+    lesezugang: lesezugangAus(env),
     applicationId: value(env, 'AUTH_DISCORD_ID'),
     // Twitch-Live-Meldungen: Anwendung auf dev.twitch.tv (Client-ID und -Geheimnis); ohne beide meldet der Bot kein Twitch
     twitch: value(env, 'TWITCH_CLIENT_ID') !== null && value(env, 'TWITCH_CLIENT_SECRET') !== null

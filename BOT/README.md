@@ -119,6 +119,24 @@ nichts in der Datenbank.
 Zusätzliche Rechte für die Moderation: Mitglieder kicken, Mitglieder bannen, Mitglieder moderieren, Nachrichten verwalten
 (`permissions=19009928424518`). `/discord-setup` braucht zusätzlich „Kanäle verwalten“ (`permissions=19009928424534`).
 
+## Lesezugang (optional)
+
+Ein anderes Programm im Heimnetz, etwa ein Sprachassistent, kann über einen kleinen HTTP-Dienst die neuen Nachrichten abholen.
+Er kann nur lesen. Ein und aus schaltet ihn diese `.env`:
+
+```
+BOT_LESE_PORT=8183
+BOT_LESE_TOKEN=<openssl rand -hex 32>
+BOT_LESE_BIND=<LAN-Adresse des Servers>
+```
+
+Ohne `BOT_LESE_PORT` startet der Dienst nicht. Der Schlüssel muss mindestens 32 Zeichen lang sein. Der Port gehört nur ins
+Heimnetz, nie in den Reverse-Proxy oder ins Internet (ohne `BOT_LESE_BIND` ist er nur auf dem Server selbst erreichbar).
+Abruf: `GET /lesen/neu?seit=<ISO-Zeit oder ms>&kanal=<Teil des Namens>` mit `Authorization: Bearer <BOT_LESE_TOKEN>`. Die Antwort
+enthält je Server die Text- und Ankündigungskanäle, die der Bot lesen darf, mit den Nachrichten seit diesem Zeitpunkt (höchstens
+7 Tage zurück, je Kanal höchstens 100, ohne Bots und Systemmeldungen). Erwähnungen von `SERVER_ADMIN_DISCORD_ID` und Antworten auf
+dessen Nachrichten sind mit `an_betreiber` markiert. Der Lesezugang braucht `BOT_MESSAGE_CONTENT=1`, sonst bleiben die Texte leer.
+
 ## Discord-Setup in der Web-App
 
 Auf der Seite „Discord-Bot“ der Orga (nur Orga-Admins) legt der Bereich „Discord-Setup“ eigene Kategorien und Kanäle an: Text-,

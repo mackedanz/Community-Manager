@@ -90,10 +90,16 @@ services:
       # Twitch-Live-Meldungen (Anwendung auf dev.twitch.tv, optional)
       TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID:-}
       TWITCH_CLIENT_SECRET: ${TWITCH_CLIENT_SECRET:-}
+      # Lesezugang (optional, siehe BOT/README.md): neue Nachrichten per HTTP für ein Programm im Heimnetz
+      BOT_LESE_PORT: ${BOT_LESE_PORT:-}
+      BOT_LESE_TOKEN: ${BOT_LESE_TOKEN:-}
       IMAGE_DIR: /data/images
     volumes:
       # Logo und Hintergrund aus /design landen dort, wo die App sie ausliefert
       - ship-images:/data/images
+    # Nur für den Lesezugang; BOT_LESE_BIND auf die LAN-Adresse des Servers setzen, nie ins Internet freigeben
+    ports:
+      - "${BOT_LESE_BIND:-127.0.0.1}:${BOT_LESE_PORT:-8183}:${BOT_LESE_PORT:-8183}"
     mem_limit: 256m
     pids_limit: 100
 

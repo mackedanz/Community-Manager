@@ -14,6 +14,7 @@ import { registerModLog } from './events/modlog.js';
 import { registerTempVoice } from './events/tempvoice.js';
 import { registerWelcome } from './events/welcome.js';
 import { startAnnouncer } from './workers/announcer.js';
+import { startLesezugang } from './lib/lesezugang.js';
 import { startCreatorWatch } from './workers/creators.js';
 import { log } from './log.js';
 
@@ -65,6 +66,8 @@ const announcer = startAnnouncer(client, { pool, config, log });
 const creatorWatch = startCreatorWatch(client, { pool, log });
 // Twitch-Live-Meldungen (alle 2 Minuten, nur mit TWITCH_CLIENT_ID und TWITCH_CLIENT_SECRET)
 const twitchWatch = startTwitchWatch(client, { pool, log, twitch: config.twitch ? createTwitch(config.twitch) : null });
+// Lesezugang für ein Programm im Heimnetz (nur mit BOT_LESE_PORT und BOT_LESE_TOKEN)
+const lesezugang = startLesezugang(client, { config, log });
 
 client.once(Events.ClientReady, async (c) => {
   log.info(`Angemeldet als ${c.user.tag} auf ${c.guilds.cache.size} Server(n)`);
@@ -136,6 +139,7 @@ async function shutdown(signal) {
   twitchWatch.stop();
   autoDelete.stop();
   tempVoice.stop();
+  lesezugang.stop();
   await client.destroy();
   await pool.end();
 }
@@ -157,6 +161,7 @@ try {
   announcer.stop();
   creatorWatch.stop();
   twitchWatch.stop();
+  lesezugang.stop();
   await client.destroy();
   await pool.end();
   process.exitCode = 1;
