@@ -134,8 +134,9 @@ Ohne `BOT_LESE_PORT` startet der Dienst nicht. Der Schlüssel muss mindestens 32
 Heimnetz, nie in den Reverse-Proxy oder ins Internet (ohne `BOT_LESE_BIND` ist er nur auf dem Server selbst erreichbar).
 Abruf: `GET /lesen/neu?seit=<ISO-Zeit oder ms>&kanal=<Teil des Namens>` mit `Authorization: Bearer <BOT_LESE_TOKEN>`. Die Antwort
 enthält je Server die Text- und Ankündigungskanäle, die der Bot lesen darf, mit den Nachrichten seit diesem Zeitpunkt (höchstens
-7 Tage zurück, je Kanal höchstens 100, ohne Bots und Systemmeldungen). Erwähnungen von `SERVER_ADMIN_DISCORD_ID` und Antworten auf
-dessen Nachrichten sind mit `an_betreiber` markiert. Der Lesezugang braucht `BOT_MESSAGE_CONTENT=1`, sonst bleiben die Texte leer.
+7 Tage zurück, je Kanal höchstens 100, ohne Systemmeldungen). Nachrichten von Bots kommen nur mit `&bots=1` und sind mit `bot`
+markiert, ihr Text kommt auch aus den Embeds. Erwähnungen von `SERVER_ADMIN_DISCORD_ID` und Antworten auf dessen Nachrichten sind mit
+`an_betreiber` markiert, eigene Nachrichten mit `von_betreiber`. Der Lesezugang braucht `BOT_MESSAGE_CONTENT=1`, sonst bleiben die Texte leer.
 
 ## Discord-Setup in der Web-App
 

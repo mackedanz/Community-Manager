@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kanalPasst, MAX_TAGE, nachrichtAus, schluesselPasst, seitAus } from '../src/lib/lesezugang.js';
+import { embedText, kanalPasst, MAX_TAGE, nachrichtAus, schluesselPasst, seitAus } from '../src/lib/lesezugang.js';
 import { readConfig, ConfigError } from '../src/config.js';
 
 const TOKEN = 'a'.repeat(40);
@@ -44,6 +44,19 @@ test('Lesezugang: Nachrichten ohne Bots und leere, mit Hinweis auf Erwähnung de
   assert.equal(nachrichtAus(m({ cleanContent: '  ' }), ['9']), null);
   assert.equal(nachrichtAus(m({ cleanContent: '', attachments: { size: 2 } }), ['9']).anhaenge, 2);
   assert.equal(nachrichtAus(m({ cleanContent: 'x'.repeat(3000) }), []).text.length, 1500);
+  assert.equal(nachrichtAus(m({ author: { id: '9', username: 'michael' } }), ['9']).von_betreiber, true);
+});
+
+test('Lesezugang: Bot-Nachrichten nur mit mitBots, Text aus den Embeds', () => {
+  const bot = { author: { id: '7', username: 'Community Manager', bot: true }, createdTimestamp: 0, cleanContent: '',
+    attachments: { size: 0 }, mentions: { users: { has: () => false } },
+    embeds: [{ title: 'Mining-Abend', description: 'Samstag 20 Uhr', fields: [{ name: 'Treffpunkt', value: 'Hangar' }] }] };
+  assert.equal(nachrichtAus(bot, []), null);
+  const n = nachrichtAus(bot, [], { mitBots: true });
+  assert.equal(n.bot, true);
+  assert.equal(n.text, 'Mining-Abend | Samstag 20 Uhr | Treffpunkt: Hangar');
+  assert.equal(embedText([]), '');
+  assert.equal(nachrichtAus({ ...bot, embeds: [] }, [], { mitBots: true }), null);
 });
 
 test('Lesezugang: Einstellungen nur mit Port und langem Schlüssel', () => {

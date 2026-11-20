@@ -38,10 +38,18 @@ export function kanalPasst(name, filter) {
   return n(filter) !== '' && n(name).includes(n(filter));
 }
 
-/** Eine Nachricht für die Ausgabe; null für Bots, Systemmeldungen und leere Nachrichten. */
-export function nachrichtAus(m, betreiber = []) {
-  if (m.author?.bot || m.system) return null;
-  const text = (m.cleanContent ?? m.content ?? '').trim();
+/** Text der Embeds (Titel, Beschreibung, Felder), wie ihn Bots für Ankündigungen und Meldungen benutzen. */
+export function embedText(embeds = []) {
+  return embeds.map((e) => [e.title, e.description, ...(e.fields ?? []).map((f) => `${f.name}: ${f.value}`)]
+    .filter((s) => typeof s === 'string' && s.trim() !== '').join(' | ')).filter(Boolean).join(' || ');
+}
+
+/** Eine Nachricht für die Ausgabe; null für Systemmeldungen, leere Nachrichten und (ohne mitBots) Bots. */
+export function nachrichtAus(m, betreiber = [], { mitBots = false } = {}) {
+  if (m.system || (m.author?.bot && !mitBots)) return null;
+  const inhalt = (m.cleanContent ?? m.content ?? '').trim();
+  const eingebettet = embedText(m.embeds ?? []);
+  const text = [inhalt, eingebettet].filter(Boolean).join(' | ');
   const anhaenge = m.attachments?.size ?? 0;
   if (text === '' && anhaenge === 0) return null;
   const erwaehnt = betreiber.some((id) => m.mentions?.users?.has?.(id))
@@ -51,12 +59,14 @@ export function nachrichtAus(m, betreiber = []) {
     zeit: new Date(m.createdTimestamp).toISOString(),
     text: cut(text, 1500),
     ...(anhaenge ? { anhaenge } : {}),
+    ...(m.author?.bot ? { bot: true } : {}),
+    ...(betreiber.includes(m.author?.id) ? { von_betreiber: true } : {}),
     ...(erwaehnt ? { an_betreiber: true } : {}),
   };
 }
 
 /** Neue Nachrichten aller lesbaren Textkanäle seit `seit` (ms), optional nur Kanäle, deren Name zum Filter passt. */
-export async function neueNachrichten(client, { seit, kanal = '', betreiber = [] }) {
+export async function neueNachrichten(client, { seit, kanal = '', betreiber = [], mitBots = false }) {
   const after = SnowflakeUtil.generate({ timestamp: seit }).toString();
   const server = [];
   for (const guild of client.guilds.cache.values()) {
@@ -72,7 +82,7 @@ export async function neueNachrichten(client, { seit, kanal = '', betreiber = []
       try {
         const roh = await c.messages.fetch({ after, limit: MAX_JE_KANAL, cache: false });
         const nachrichten = [...roh.values()].sort((a, b) => a.createdTimestamp - b.createdTimestamp)
-          .map((m) => nachrichtAus(m, betreiber)).filter(Boolean);
+          .map((m) => nachrichtAus(m, betreiber, { mitBots })).filter(Boolean);
         if (nachrichten.length) kanaele.push({ name: c.name, nachrichten, ...(roh.size >= MAX_JE_KANAL ? { mehr: true } : {}) });
       } catch (err) {
         kanaele.push({ name: c.name, fehler: String(err.code ?? err.message) });
@@ -104,6 +114,8 @@ export function startLesezugang(client, { config, log }) {
         seit: seitAus(url.searchParams.get('seit') ?? ''),
         kanal: cut(url.searchParams.get('kanal') ?? '', 100),
         betreiber: config.serverAdminIds,
+        // ?bots=1: auch Nachrichten von Bots (Ankündigungen, Twitch, Moderation), Text aus den Embeds
+        mitBots: url.searchParams.get('bots') === '1',
       });
       if (!config.messageContent) daten.hinweis = 'BOT_MESSAGE_CONTENT ist aus, die Texte fremder Nachrichten sind leer.';
       senden(200, daten);
