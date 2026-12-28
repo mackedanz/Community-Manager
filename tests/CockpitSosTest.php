@@ -103,8 +103,11 @@ final class CockpitSosTest extends DbTestCase
         $this->assertStringContainsString('Notruf-Kanal', $page);
         $this->assertStringContainsString('form="sos-test"', $page);
         $this->assertStringContainsString('/bot?m=notruf', $page);
+        $this->assertStringNotContainsString('noch nicht verbunden', $page);
         Env::set('COCKPIT_URL', '');
-        $this->assertStringNotContainsString('m=notruf', $this->web('GET', '/o/alpha/bot', 'admin', [], ['m' => 'notruf'])->body, 'ohne Cockpit kein Menüpunkt');
+        $page = $this->web('GET', '/o/alpha/bot', 'admin', [], ['m' => 'notruf'])->body;
+        $this->assertStringContainsString('noch nicht verbunden', $page, 'ohne Cockpit einstellbar, aber mit Hinweis');
+        $this->assertStringContainsString('Notruf-Kanal', $page);
     }
 
     public function testPageWarnsWhenThePingCannotWork(): void

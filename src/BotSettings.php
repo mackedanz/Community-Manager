@@ -130,7 +130,8 @@ final class BotSettings
             // Creator laufen, sobald mindestens einer eingetragen ist; ohne Orga (null) lässt sich das nicht wissen
             'creator' => $orgId !== null && (int) Db::val('SELECT COUNT(*) FROM bot_creators WHERE org_id = ?', [$orgId]) > 0,
             'recruiting' => isset($all[self::RECRUIT_CHANNEL]),
-        ] + (CockpitLink::url() === null ? [] : ['notruf' => isset($all[self::SOS_CHANNEL]) && !isset($all[self::SOS_PROBLEM])]);
+            'notruf' => isset($all[self::SOS_CHANNEL]) && !isset($all[self::SOS_PROBLEM]),
+        ];
     }
 
     /** Übungen posten? Ohne Eintrag ja. @param array<string,string> $all */

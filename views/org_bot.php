@@ -27,6 +27,7 @@
 /** @var string $modQuery */
 /** @var string $modAction */
 /** @var int $modPage */
+/** @var bool $cockpitLinked ist das Tactical Cockpit angebunden? */
 /** @var ?string $pingProblem warum die Erwähnung bei Notrufen nicht wirken würde */
 /** @var string $csrf */
 use Hangar\BotSettings;
@@ -1094,6 +1095,9 @@ $roleBoxes = static fn (string $name): string => $roles === [] ? '<p class="' . 
 
         <?php elseif ($section === 'notruf'): ?>
           <?php $ping = $set(BotSettings::SOS_PING); ?>
+          <?php if (!$cockpitLinked): ?>
+            <p class="rounded-md border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-sm text-amber-200">Das Tactical Cockpit ist noch nicht verbunden, deshalb kommen noch keine Notrufe an. Kanal wählen und Testmeldung senden kannst du schon. Zum Verbinden braucht der Server <b>COCKPIT_URL</b> und <b>COCKPIT_SECRET</b> in der .env.</p>
+          <?php endif; ?>
           <?php foreach (array_filter([$set(BotSettings::SOS_PROBLEM) !== '' ? 'Der letzte Notruf kam nicht in Discord an: ' . $set(BotSettings::SOS_PROBLEM) : null, $pingProblem]) as $warn): ?>
             <p class="rounded-md border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-sm text-amber-200"><?= e($warn) ?></p>
           <?php endforeach; ?>

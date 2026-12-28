@@ -101,7 +101,7 @@ final class BotController extends Controller
         $fullAccess = $org['role'] === 'ADMIN';
         $owner = self::isOwner($org);
         $section = (string) $req->query('m', $fullAccess ? 'allgemein' : 'moderation');
-        if ((!isset(BotSettings::SECTIONS[$section]) && !isset(BotSettings::SUBSECTIONS[$section])) || ($section === 'notruf' && CockpitLink::url() === null)) {
+        if (!isset(BotSettings::SECTIONS[$section]) && !isset(BotSettings::SUBSECTIONS[$section])) {
             $section = $fullAccess ? 'allgemein' : 'moderation';
         }
         // Moderatoren sehen nur ihre Bereiche, die Orga-Leitung (ohne Server-Admin) nicht die Server-Admin-Bereiche
@@ -114,10 +114,6 @@ final class BotController extends Controller
         $navSections = $fullAccess ? BotSettings::SECTIONS : array_intersect_key(BotSettings::SECTIONS, array_flip(self::MOD_SECTIONS));
         if (!$owner) {
             $navSections = array_diff_key($navSections, array_flip(self::OWNER_SECTIONS));
-        }
-        // Notrufe gibt es nur mit angebundenem Tactical Cockpit
-        if (CockpitLink::url() === null) {
-            unset($navSections['notruf']);
         }
         $all = BotSettings::all($org['id']);
         $lists = self::discordLists($org['id']);
@@ -213,6 +209,7 @@ final class BotController extends Controller
             'modQuery' => $modQuery,
             'modAction' => $modAction,
             'modPage' => $modPage,
+            'cockpitLinked' => CockpitLink::url() !== null,
             'pingProblem' => $section === 'notruf' ? CockpitSos::pingProblem($all, (string) Db::val('SELECT discord_guild_id FROM organizations WHERE id = ?', [$org['id']])) : null,
         ], 'Discord-Bot', 'bot');
     }
