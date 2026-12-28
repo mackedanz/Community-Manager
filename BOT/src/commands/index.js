@@ -11,6 +11,7 @@ import * as flotte from './flotte.js';
 import * as hangar from './hangar.js';
 import * as mod from './mod.js';
 import * as modEinstellungen from './mod-einstellungen.js';
+import * as notruf from './notruf.js';
 import * as orga from './orga.js';
 import { makeHelp } from './help.js';
 import * as panel from './panel.js';
@@ -35,4 +36,4 @@ commands.push(
 export const byName = new Map(commands.map((c) => [c.data.name, c]));
 
 /** Module mit Schaltflächen, Auswahlmenüs oder Eingabefenstern: handles(customId) und handleComponent(). */
-export const componentOwners = [panel, termine, terminNeu, serverregeln, betreiber, discordSetup, recruit];
+export const componentOwners = [panel, termine, terminNeu, serverregeln, betreiber, discordSetup, recruit, notruf];

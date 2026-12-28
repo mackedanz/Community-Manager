@@ -78,6 +78,6 @@ final class DevController extends Controller
             [$userId, $org['id'], $role, $role === 'ADMIN' ? 1 : (int) ($req->input('can_plan') === '1')],
         );
         $s = Auth::createSession($userId);
-        return Response::redirect('/', 303)->withCookie(...Auth::sessionCookie($s['token'], $s['expires']));
+        return Response::redirect(\Hangar\CockpitLink::afterLogin($req), 303)->withCookie(...Auth::sessionCookie($s['token'], $s['expires']));
     }
 }

@@ -86,6 +86,16 @@ neu anlegen (`docker compose up -d bot`). Beide Variablen müssen im Dienst `bot
 kein Twitch; die Web-App zeigt dann einen Hinweis. Der Slash-Befehl `/creator` trägt weiter nur YouTube-Kanäle ein, zeigt aber
 alle in `liste` an.
 
+## Notrufe aus dem Tactical Cockpit (optional)
+
+Notrufe erscheinen in einem Kanal, eingestellt in der Web-App unter Bot, Notruf (nur Admins der Orga): Kanal, Erwähnung (@here oder eine
+Rolle) und ob Übungen gepostet werden. Die Nachricht postet und ändert die Web-App mit dem Bot-Token, damit sie sofort da ist; dieser Dienst
+bedient nur den Knopf „Ich komme“ und meldet dem Cockpit, wer kommt. Ob die Person darf, entscheidet das Cockpit.
+
+Voraussetzungen: `COCKPIT_URL` und `COCKPIT_SECRET` bei App und Bot (gleiche Werte), Migration `032_cockpit_sos.sql`, im Kanal „Kanal ansehen“,
+„Nachrichten senden“ und „Links einbetten“. Für @here und nicht erwähnbare Rollen braucht der Bot zusätzlich „@everyone, @here und alle
+Rollen erwähnen“; ohne das Recht erscheint die Nachricht, benachrichtigt aber niemanden.
+
 ## Recruiting (`/recruit`)
 
 Ein Recruiter geht mit `/recruit` (auf Wunsch mit `bewerber:` als Auswahl) den Fragenkatalog der Orga durch. Die Antworten stehen am

@@ -46,6 +46,9 @@ services:
       LOGIN_REQUIRES_ALLOWLIST: ${LOGIN_REQUIRES_ALLOWLIST:-0}
       # Nur diese Discord-Server dürfen per /einrichten eine Orga anlegen (leer = jeder Server)
       ONBOARDING_GUILD_IDS: ${ONBOARDING_GUILD_IDS:-}
+      # Tactical Cockpit (optional, siehe .env.docker.example)
+      COCKPIT_URL: ${COCKPIT_URL:-}
+      COCKPIT_SECRET: ${COCKPIT_SECRET:-}
       # Links zu Impressum/Datenschutz des Betreibers (optional)
       LEGAL_IMPRINT_URL: ${LEGAL_IMPRINT_URL:-}
       LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
@@ -93,6 +96,9 @@ services:
       # Lesezugang (optional, siehe BOT/README.md): neue Nachrichten per HTTP für ein Programm im Heimnetz
       BOT_LESE_PORT: ${BOT_LESE_PORT:-}
       BOT_LESE_TOKEN: ${BOT_LESE_TOKEN:-}
+      # Knopf „Ich komme“ unter Notrufen aus dem Tactical Cockpit (gleiche Werte wie bei der App)
+      COCKPIT_URL: ${COCKPIT_URL:-}
+      COCKPIT_SECRET: ${COCKPIT_SECRET:-}
       IMAGE_DIR: /data/images
     volumes:
       # Logo und Hintergrund aus /design landen dort, wo die App sie ausliefert

@@ -207,7 +207,7 @@ final class Auth
         $userId = self::upsertUser($res['profile'], $res['token']);
         Orgs::syncMemberships($userId);
         $s = self::createSession($userId);
-        return $clear(Response::redirect('/'))->withCookie(...self::sessionCookie($s['token'], $s['expires']));
+        return $clear(Response::redirect(CockpitLink::afterLogin($req)))->withCookie(...self::sessionCookie($s['token'], $s['expires']));
     }
 
     /**

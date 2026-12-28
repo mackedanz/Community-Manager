@@ -6,6 +6,8 @@ namespace Hangar\Controllers;
 
 use Hangar\Auth;
 use Hangar\BotSettings;
+use Hangar\CockpitLink;
+use Hangar\CockpitSos;
 use Hangar\Creators;
 use Hangar\Db;
 use Hangar\DiscordAuthError;
@@ -99,7 +101,7 @@ final class BotController extends Controller
         $fullAccess = $org['role'] === 'ADMIN';
         $owner = self::isOwner($org);
         $section = (string) $req->query('m', $fullAccess ? 'allgemein' : 'moderation');
-        if (!isset(BotSettings::SECTIONS[$section]) && !isset(BotSettings::SUBSECTIONS[$section])) {
+        if ((!isset(BotSettings::SECTIONS[$section]) && !isset(BotSettings::SUBSECTIONS[$section])) || ($section === 'notruf' && CockpitLink::url() === null)) {
             $section = $fullAccess ? 'allgemein' : 'moderation';
         }
         // Moderatoren sehen nur ihre Bereiche, die Orga-Leitung (ohne Server-Admin) nicht die Server-Admin-Bereiche
@@ -112,6 +114,10 @@ final class BotController extends Controller
         $navSections = $fullAccess ? BotSettings::SECTIONS : array_intersect_key(BotSettings::SECTIONS, array_flip(self::MOD_SECTIONS));
         if (!$owner) {
             $navSections = array_diff_key($navSections, array_flip(self::OWNER_SECTIONS));
+        }
+        // Notrufe gibt es nur mit angebundenem Tactical Cockpit
+        if (CockpitLink::url() === null) {
+            unset($navSections['notruf']);
         }
         $all = BotSettings::all($org['id']);
         $lists = self::discordLists($org['id']);
@@ -207,6 +213,7 @@ final class BotController extends Controller
             'modQuery' => $modQuery,
             'modAction' => $modAction,
             'modPage' => $modPage,
+            'pingProblem' => $section === 'notruf' ? CockpitSos::pingProblem($all, (string) Db::val('SELECT discord_guild_id FROM organizations WHERE id = ?', [$org['id']])) : null,
         ], 'Discord-Bot', 'bot');
     }
 
@@ -218,6 +225,7 @@ final class BotController extends Controller
         BotSettings::MOD_LOG_CHANNEL => 'Moderations-Protokoll',
         BotSettings::ADMIN_CHANNEL => 'Bot-Einstellungen',
         BotSettings::TEMPVOICE_TRIGGER => 'Sprachkanal erstellen',
+        BotSettings::SOS_CHANNEL => 'Notrufe',
     ];
 
     /** Kanal-ID => Bezeichnung für die Kanäle, die der Bot nutzt. @param array<string,string> $all @return array<string,string> */
@@ -249,6 +257,15 @@ final class BotController extends Controller
         } catch (OrgError | DiscordAuthError | DiscordUnavailableError $e) {
             return Flash::error($to, $e->getMessage());
         }
+    }
+
+    /** Testmeldung in den gespeicherten Notruf-Kanal. */
+    public static function sosTest(Request $req, array $p): Response
+    {
+        return self::change($req, $p, 'notruf', static function (string $guild, array $org): string {
+            CockpitSos::test($org['id'], (string) $org['name']);
+            return 'Die Testmeldung ist in Discord.';
+        });
     }
 
     /** Maßnahme gegen eine Person (verwarnen, Timeout, Kick, Bann, aufheben). */

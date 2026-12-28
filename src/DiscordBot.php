@@ -520,6 +520,18 @@ final class DiscordBot
         return (string) $m['id'];
     }
 
+    /**
+     * Nachricht posten ($messageId null) oder ändern und die Antwort von Discord unverändert liefern.
+     * @param array<string,mixed> $payload
+     * @return array{status:int,body:string,headers:array<string,string>}
+     * @throws DiscordUnavailableError nur wenn Discord nicht erreichbar ist
+     */
+    public static function writeMessage(string $channelId, ?string $messageId, array $payload): array
+    {
+        $path = '/channels/' . rawurlencode($channelId) . '/messages';
+        return $messageId === null ? self::call('POST', $path, $payload) : self::call('PATCH', $path . '/' . rawurlencode($messageId), $payload);
+    }
+
     /** Nachricht in einen Kanal schreiben (z. B. Protokoll); Fehler werden verschluckt. @param array<string,mixed> $payload */
     public static function post(string $channelId, array $payload): bool
     {

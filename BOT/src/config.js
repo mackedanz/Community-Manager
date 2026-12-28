@@ -32,6 +32,14 @@ function lesezugangAus(env) {
   return { port: nummer, token };
 }
 
+/** Tactical Cockpit: null, wenn die Verbindung aus ist. Gleiche Regeln wie CockpitLink::url() der Web-App. */
+function cockpitFrom(env) {
+  const url = (value(env, 'COCKPIT_URL') ?? '').replace(/\/+$/, '');
+  const secret = value(env, 'COCKPIT_SECRET') ?? '';
+  const ok = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(url) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url);
+  return ok && secret.length >= 32 ? { url, secret } : null;
+}
+
 /** Prüft die Pflichtwerte und liefert alle Einstellungen als Objekt. @throws {ConfigError} */
 export function readConfig(env = process.env) {
   const missing = Object.keys(REQUIRED).filter((name) => value(env, name) === null);
@@ -69,6 +77,8 @@ export function readConfig(env = process.env) {
     // Lesezugang für ein anderes Programm im Heimnetz (nur mit BOT_LESE_PORT und BOT_LESE_TOKEN)
     lesezugang: lesezugangAus(env),
     applicationId: value(env, 'AUTH_DISCORD_ID'),
+    // Notrufe aus dem Tactical Cockpit: der Knopf „Ich komme“ meldet sich dort
+    cockpit: cockpitFrom(env),
     // Twitch-Live-Meldungen: Anwendung auf dev.twitch.tv (Client-ID und -Geheimnis); ohne beide meldet der Bot kein Twitch
     twitch: value(env, 'TWITCH_CLIENT_ID') !== null && value(env, 'TWITCH_CLIENT_SECRET') !== null
       ? { clientId: value(env, 'TWITCH_CLIENT_ID'), clientSecret: value(env, 'TWITCH_CLIENT_SECRET') }

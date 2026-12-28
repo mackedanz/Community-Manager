@@ -77,6 +77,12 @@ final class App
         $r->get('/api/v1/me/items', [ApiController::class, 'myItems']);
         // Die Slash-Befehle bedient der Discord-Bot im Ordner BOT/ (früher POST /discord/interactions)
 
+        // Tactical Cockpit: Anmeldung im Browser, danach Abfragen von Server zu Server (eigener Schlüssel statt CSRF-Token)
+        $r->get('/cockpit/anmelden', fn (Request $req) => CockpitLink::start($req));
+        $r->post('/api/cockpit/v1/token', fn (Request $req) => CockpitLink::token($req), false);
+        $r->post('/api/cockpit/v1/users', fn (Request $req) => CockpitLink::users($req), false);
+        $r->post('/api/cockpit/v1/sos', fn (Request $req) => CockpitLink::sos($req), false);
+
         // Orgas
         $r->post('/orgs/update', [OrgController::class, 'update']);
         $r->post('/orgs/delete', [OrgController::class, 'delete']);
@@ -92,6 +98,7 @@ final class App
         $r->get('/o/{slug}/settings', [OrgController::class, 'settings']);
         $r->get('/o/{slug}/bot', [BotController::class, 'show']);
         $r->post('/o/{slug}/bot/save', [BotController::class, 'save']);
+        $r->post('/o/{slug}/bot/sos/test', [BotController::class, 'sosTest']);
         $r->post('/o/{slug}/bot/setup', [BotController::class, 'setup']);
         $r->post('/o/{slug}/bot/roles', [BotController::class, 'roles']);
         $r->post('/o/{slug}/bot/role/update', [BotController::class, 'roleUpdate']);
@@ -206,7 +213,7 @@ final class App
         }
         return $res
             ->withHeader('X-Content-Type-Options', 'nosniff')
-            ->withHeader('Referrer-Policy', 'same-origin')
+            ->withHeader('Referrer-Policy', $res->headers['Referrer-Policy'] ?? 'same-origin')
             ->withHeader('X-Frame-Options', 'DENY')
             ->withHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     }

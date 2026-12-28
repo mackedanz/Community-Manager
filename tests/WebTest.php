@@ -362,7 +362,7 @@ final class WebTest extends DbTestCase
 
     public function testEventsFlowThroughTheRouter(): void
     {
-        $payload = json_encode(['title' => 'Test-Event', 'startsAt' => '2026-12-01T20:00', 'ships' => [['customName' => 'Eigenbau', 'slots' => [['label' => 'Pilot']]]]]);
+        $payload = json_encode(['title' => 'Test-Event', 'startsAt' => '2099-12-01T20:00', 'ships' => [['customName' => 'Eigenbau', 'slots' => [['label' => 'Pilot']]]]]);
         $this->call('POST', '/o/alpha/events/save', 'member', ['post' => ['payload' => $payload]]);
         $this->assertSame(0, (int) Db::val('SELECT COUNT(*) FROM events'), 'Planer-Recht wird in Events::save geprüft');
         $r = $this->call('POST', '/o/alpha/events/save', 'admin', ['post' => ['payload' => $payload]]);

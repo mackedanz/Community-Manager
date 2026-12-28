@@ -27,6 +27,7 @@
 /** @var string $modQuery */
 /** @var string $modAction */
 /** @var int $modPage */
+/** @var ?string $pingProblem warum die Erwähnung bei Notrufen nicht wirken würde */
 /** @var string $csrf */
 use Hangar\BotSettings;
 
@@ -99,6 +100,7 @@ $descriptions = [
     'moderation' => 'Wer mit /mod verwarnen, stummschalten, kicken und bannen darf und wohin der Bot das protokolliert.',
     'automod' => 'Prüft Nachrichten automatisch. Drei Verstöße in einer Stunde führen zu 10 Minuten Timeout. Admins, Moderatoren und Bots sind ausgenommen.',
     'setup' => 'Kategorien und Kanäle (Text, Sprache, Ankündigung) mit Rechten auf dem Server anlegen, vorhandene ändern, verschieben oder löschen.',
+    'notruf' => 'Notrufe aus dem Tactical Cockpit erscheinen in einem Discord-Kanal, immer mit dem aktuellen Stand. Mit „Ich komme“ unter der Nachricht meldet man sich direkt aus Discord zum Einsatz.',
     'creator' => 'YouTube-Kanäle, deren neue Videos der Bot in einen Discord-Kanal postet (Prüfung alle 10 Minuten, ältere Videos nicht), und Twitch-Kanäle, bei denen er meldet, wenn sie live gehen (Prüfung alle 2 Minuten).',
     'regeln' => 'Veröffentlicht einen Regeltext in einem Kanal, darunter der Knopf „Bestätigen“. Wer ihn drückt, bekommt die gewählte Rolle (meist die Besucher-Rolle).',
     'faelle' => 'Verwarnen, Timeout, Kick und Bann direkt im Manager und die Liste aller Fälle.',
@@ -1090,6 +1092,24 @@ $roleBoxes = static fn (string $name): string => $roles === [] ? '<p class="' . 
           <p class="rounded-md border border-cyan-900/50 px-4 py-3 text-sm text-zinc-400">Die Orga-Rollen (Mitglied, Planer, Rekrutierer, Ausbilder, Abteilungsleiter) stellst du unter
             <a href="/o/<?= e($org['slug']) ?>/settings" class="text-cyan-300 hover:underline">Orga verwalten</a> ein. Sie bestimmen, wer in der Web-App was darf, und werden deshalb nicht automatisch gesetzt.</p>
 
+        <?php elseif ($section === 'notruf'): ?>
+          <?php $ping = $set(BotSettings::SOS_PING); ?>
+          <?php foreach (array_filter([$set(BotSettings::SOS_PROBLEM) !== '' ? 'Der letzte Notruf kam nicht in Discord an: ' . $set(BotSettings::SOS_PROBLEM) : null, $pingProblem]) as $warn): ?>
+            <p class="rounded-md border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-sm text-amber-200"><?= e($warn) ?></p>
+          <?php endforeach; ?>
+          <label class="block max-w-md space-y-1.5"><span class="text-sm text-zinc-300">Notruf-Kanal</span>
+            <?= $channelSelect('sosChannel', $set(BotSettings::SOS_CHANNEL), '– keiner (Notrufe nicht in Discord) –') ?>
+            <span class="block <?= $hint ?>">Der Bot braucht dort <?= e(\Hangar\CockpitSos::NEEDS) ?>. Wer den Kanal sehen darf, sieht auch Name, Ort und Schiff der Person in Not.</span></label>
+          <label class="block max-w-md space-y-1.5"><span class="text-sm text-zinc-300">Wen soll ein Notruf benachrichtigen?</span>
+            <select name="sosPing" class="<?= $field ?>">
+              <option value="">Niemanden besonders, nur die Nachricht</option>
+              <option value="here"<?= $ping === 'here' ? ' selected' : '' ?>>@here (alle, die gerade online sind)</option>
+              <?php if ($ping !== '' && $ping !== 'here' && !in_array($ping, array_column($roles, 'id'), true)): ?><option value="<?= e($ping) ?>" selected>Rolle nicht mehr verfügbar (<?= e($ping) ?>)</option><?php endif; ?>
+              <?php foreach ($roles as $r): ?><option value="<?= e($r['id']) ?>"<?= $r['id'] === $ping ? ' selected' : '' ?>>@<?= e($r['name']) ?></option><?php endforeach; ?>
+            </select>
+            <span class="block <?= $hint ?>">Nur beim Eingang eines Notrufs, nicht bei jeder Änderung.</span></label>
+          <div class="max-w-md rounded-md border border-cyan-900/50 px-4 py-3"><?= $switch('sosDrills', BotSettings::sosDrills($settings), 'Übungen auch posten, ohne jemanden zu benachrichtigen') ?></div>
+
         <?php elseif ($section === 'automod'): ?>
           <?php if ($messageContent): ?>
             <p class="flex items-center gap-2 text-sm text-cyan-300"><?= $dot(true) ?>Der Bot liest Nachrichten mit: Automod und Nachrichten-Protokoll sind aktiv (Stand beim letzten Start des Bots).</p>
@@ -1136,11 +1156,17 @@ $roleBoxes = static fn (string $name): string => $roles === [] ? '<p class="' . 
       </section>
 
       <?php if ($fullAccess): ?>
-      <div class="flex justify-end">
+      <div class="flex justify-end gap-3">
+        <?php if ($section === 'notruf' && $set(BotSettings::SOS_CHANNEL) !== ''): ?>
+          <button type="submit" form="sos-test" class="rounded-md border border-cyan-700/60 px-4 py-2 text-sm text-cyan-300 hover:bg-cyan-500/10">Testmeldung senden</button>
+        <?php endif; ?>
         <button class="rounded-md border border-cyan-400/60 bg-cyan-500/20 px-5 py-2 text-sm font-medium hover:bg-cyan-500/30">Speichern</button>
       </div>
       <?php endif; ?>
     </form>
+    <?php if ($section === 'notruf'): ?>
+      <form id="sos-test" method="post" action="<?= e($base . '/sos/test') ?>"><input type="hidden" name="_csrf" value="<?= e($csrf) ?>"></form>
+    <?php endif; ?>
     <?php endif; ?>
   </div>
 </div>

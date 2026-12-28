@@ -30,6 +30,12 @@ final class BotSettings
     /** Auslöser-Kanal für temporäre Sprachkanäle ("Sprachkanal erstellen"); die vom Bot angelegten Kanäle (tempvoice_channels) pflegt nur der Bot. */
     public const TEMPVOICE_TRIGGER = 'tempvoice_trigger';
 
+    /** Notrufe aus dem Tactical Cockpit: Kanal, Erwähnung ('here' oder eine Rollen-ID), '0' = Übungen nicht posten, letztes Problem beim Posten. */
+    public const SOS_CHANNEL = 'sos_channel_id';
+    public const SOS_PING = 'sos_ping';
+    public const SOS_DRILLS = 'sos_drills';
+    public const SOS_PROBLEM = 'sos_problem';
+
     public const MAX_WELCOME_TEXT = 500;
     public const MAX_MOD_ROLES = 10;
     public const MAX_WORDS = 50;
@@ -46,6 +52,7 @@ final class BotSettings
         'sprache' => 'Temp Sprachkanal',
         'moderation' => 'Moderation',
         'automod' => 'Automod',
+        'notruf' => 'Notruf',
         'creator' => 'Creator',
         'recruiting' => 'Recruiting',
         'setup' => 'Discord-Setup',
@@ -123,7 +130,13 @@ final class BotSettings
             // Creator laufen, sobald mindestens einer eingetragen ist; ohne Orga (null) lässt sich das nicht wissen
             'creator' => $orgId !== null && (int) Db::val('SELECT COUNT(*) FROM bot_creators WHERE org_id = ?', [$orgId]) > 0,
             'recruiting' => isset($all[self::RECRUIT_CHANNEL]),
-        ];
+        ] + (CockpitLink::url() === null ? [] : ['notruf' => isset($all[self::SOS_CHANNEL]) && !isset($all[self::SOS_PROBLEM])]);
+    }
+
+    /** Übungen posten? Ohne Eintrag ja. @param array<string,string> $all */
+    public static function sosDrills(array $all): bool
+    {
+        return ($all[self::SOS_DRILLS] ?? '') !== '0';
     }
 
     /** Hat der Bot beim letzten Start gemeldet, dass er Nachrichten lesen darf? Ohne Meldung (alter Bot, noch nicht gestartet) gilt: nein. @param array<string,string> $all */
@@ -200,6 +213,14 @@ final class BotSettings
             case 'recruiting':
                 $ids = self::modRoleIds($post, $roleIds, 'recruitRoles');
                 $values = [self::RECRUIT_CHANNEL => $channel('recruitChannel'), self::RECRUIT_ROLES => $ids === [] ? null : implode(',', $ids)];
+                break;
+            case 'notruf':
+                $values = [
+                    self::SOS_CHANNEL => $channel('sosChannel'),
+                    self::SOS_PING => $str('sosPing') === 'here' ? 'here' : $role('sosPing'),
+                    self::SOS_DRILLS => $str('sosDrills') === '1' ? null : '0',
+                    self::SOS_PROBLEM => null,
+                ];
                 break;
             case 'zuordnung':
                 // Leer = unverändert; nur was gewählt wurde, wird eingetragen.
