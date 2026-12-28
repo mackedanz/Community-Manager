@@ -40,6 +40,13 @@ final class Request
                 $headers[strtolower(str_replace('_', '-', substr($k, 5)))] = (string) $v;
             }
         }
+        // Apache reicht „Authorization“ nicht in $_SERVER weiter, nur über diese Funktion
+        if (!isset($headers['authorization']) && function_exists('getallheaders')) {
+            $auth = array_change_key_case(getallheaders())['authorization'] ?? null;
+            if (is_string($auth)) {
+                $headers['authorization'] = $auth;
+            }
+        }
         if (isset($_SERVER['CONTENT_TYPE'])) {
             $headers['content-type'] = (string) $_SERVER['CONTENT_TYPE'];
         }

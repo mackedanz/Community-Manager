@@ -43,6 +43,19 @@ jobs:
       - run: composer install --no-interaction --prefer-dist
       - run: find src bin public tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
       - run: vendor/bin/phpunit --no-coverage
+      # Die Tests laufen ohne Webserver. Apache behandelt manche Kopfzeilen anders, deshalb hier einmal mit dem echten.
+      - name: Schlüssel im Kopf der Anfrage kommt durch Apache
+        run: |
+          mkdir -p /tmp/probe
+          echo '<?php require "/var/www/html/vendor/autoload.php"; echo Hangar\Http\Request::fromGlobals()->bearerToken() ?? "fehlt";' > /tmp/probe/index.php
+          docker run -d --name apache -p 8099:80 -v "$PWD/docker/apache.conf:/etc/apache2/sites-available/000-default.conf:ro" \
+            -v "$PWD/vendor:/var/www/html/vendor:ro" -v "$PWD/src:/var/www/html/src:ro" -v /tmp/probe:/var/www/html/public:ro \
+            php:8.3-apache sh -c 'a2enmod headers && exec apache2-foreground'
+          for i in $(seq 20); do curl -fsS http://127.0.0.1:8099/x >/dev/null 2>&1 && break; sleep 1; done
+          got=$(curl -sS -H 'Authorization: Bearer probe-123' http://127.0.0.1:8099/api/cockpit/v1/users)
+          echo "angekommen: $got"
+          [ "$got" = probe-123 ] || { docker logs apache; exit 1; }
+          docker rm -f apache >/dev/null
 
   bot-test:
     runs-on: ubuntu-latest
