@@ -82,6 +82,7 @@ final class App
         $r->post('/api/cockpit/v1/token', fn (Request $req) => CockpitLink::token($req), false);
         $r->post('/api/cockpit/v1/users', fn (Request $req) => CockpitLink::users($req), false);
         $r->post('/api/cockpit/v1/sos', fn (Request $req) => CockpitLink::sos($req), false);
+        $r->post('/api/cockpit/v1/hangar', fn (Request $req) => CockpitLink::hangar($req), false);
 
         // Orgas
         $r->post('/orgs/update', [OrgController::class, 'update']);

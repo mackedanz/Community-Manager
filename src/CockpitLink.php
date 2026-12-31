@@ -25,6 +25,15 @@ final class CockpitLink
     private const MAX_CHECKS = 5;
     private const CODE_SECONDS = 60;
     private const TOKEN = '/^[A-Za-z0-9_-]{43}$/';
+    /** So viele verschiedene Schiffe gehen höchstens hinaus. Es gibt gut 250 Typen, der Rest sind eigene Namen. */
+    private const MAX_SHIPS = 600;
+    /**
+     * Der Bot pflegt die Zugangsliste bei jeder Rollenänderung, die Mitgliedschaft hier wird nur täglich geprüft. Ist die Liste
+     * neuer und die Person steht nicht mehr darauf, zählt die Liste. Server-Admins brauchen keine Rolle und stehen evtl. nicht drauf.
+     * Erwartet m = org_memberships, o = organizations, u = users.
+     */
+    private const STILL_MEMBER = "((m.role = 'ADMIN' AND m.admin_via_role = 0) OR o.member_role_ids IS NULL OR o.allowlist_synced_at IS NULL OR o.allowlist_synced_at <= m.verified_at
+                     OR EXISTS (SELECT 1 FROM org_allowed_members a WHERE a.org_id = o.id AND a.discord_id = u.discord_id))";
 
     /** Adresse des Cockpits ohne Schrägstrich am Ende, oder null, wenn die Verbindung aus ist. */
     public static function url(): ?string
@@ -147,6 +156,60 @@ final class CockpitLink
     }
 
     /**
+     * Schiffe einer Person und die ihrer Orga, für die Schiffsübersicht im Cockpit. Namen nennt die Antwort nur von Mitgliedern
+     * genau dieser Orga, die ihren Hangar dafür freigegeben haben. Kennungen, Preise, LTI und Pledges gehen nicht mit.
+     */
+    public static function hangar(Request $req): Response
+    {
+        if (($no = self::denied($req)) !== null) {
+            return $no;
+        }
+        $in = $req->json();
+        $userId = is_array($in) && is_string($in['user'] ?? null) ? $in['user'] : '';
+        $orgId = is_array($in) && is_string($in['org'] ?? null) ? $in['org'] : '';
+        if ($userId === '' || strlen($userId) > 32 || $orgId === '' || strlen($orgId) > 32) {
+            return Response::json(['error' => 'Ungültige Anfrage.'], 422);
+        }
+        // Ob die Person hier Mitglied ist, entscheidet nicht der Cockpit-Server, sondern der Stand von jetzt.
+        $person = self::state($userId);
+        if ($person['state'] !== 'ok' || !in_array($orgId, array_column($person['orgs'], 'id'), true)) {
+            return Response::json(['error' => 'Kein Zugang.'], 403);
+        }
+        // Dieselbe Regel wie Visibility::canView(), aber nur für die gefragte Orga: Der Besitzer sieht alles, die Orga nur MEMBERS.
+        $rows = Db::all(
+            "SELECT i.user_id, COALESCE(m.nick, u.name) AS owner, c.id AS cid, COALESCE(c.name, i.custom_name) AS name, c.manufacturer, c.code_key, SUM(i.quantity) AS q
+               FROM owned_items i
+               JOIN users u ON u.id = i.user_id
+               JOIN org_memberships m ON m.user_id = u.id AND m.org_id = ?
+               JOIN organizations o ON o.id = m.org_id
+               LEFT JOIN catalog_items c ON c.id = i.catalog_item_id
+              WHERE i.kind = 'SHIP' AND i.quantity > 0 AND COALESCE(c.name, i.custom_name) IS NOT NULL
+                AND (u.id = ? OR (u.hangar_visibility = 'MEMBERS' AND " . self::STILL_MEMBER . "))
+              GROUP BY i.user_id, owner, c.id, COALESCE(c.name, i.custom_name), c.manufacturer, c.code_key
+              ORDER BY name, owner",
+            [$orgId, $userId],
+        );
+        $ships = [];
+        foreach ($rows as $r) {
+            $key = $r['cid'] ?? 'x' . Text::normalizeName($r['name']);
+            $ships[$key] ??= ['name' => $r['name'], 'maker' => $r['manufacturer'], 'code' => $r['code_key'], 'mine' => 0, 'others' => []];
+            if ($r['user_id'] === $userId) {
+                $ships[$key]['mine'] += (int) $r['q'];
+            } else {
+                $ships[$key]['others'][] = ['name' => $r['owner'] ?? 'Unbekannt', 'count' => (int) $r['q']];
+            }
+        }
+        // Eigene Schiffe zuerst, damit bei sehr vielen Einträgen nie die eigenen fehlen.
+        usort($ships, static fn (array $a, array $b): int => ($b['mine'] > 0) <=> ($a['mine'] > 0));
+        $synced = Time::parse(Db::val('SELECT MAX(created_at) FROM import_logs WHERE user_id = ?', [$userId]));
+        return Response::json([
+            'ships' => array_slice($ships, 0, self::MAX_SHIPS),
+            'shared' => Db::val('SELECT hangar_visibility FROM users WHERE id = ?', [$userId]) === 'MEMBERS',
+            'synced' => $synced?->format('Y-m-d\TH:i:s\Z'),
+        ]);
+    }
+
+    /**
      * Was das Cockpit über eine Person wissen muss, mehr nicht.
      * state: ok | blocked (darf sich nicht anmelden) | gone (Konto gelöscht)
      * @return array<string,mixed>
@@ -165,17 +228,14 @@ final class CockpitLink
             $checks--;
             Orgs::syncMemberships($userId);
         }
-        // Der Bot pflegt die Zugangsliste bei jeder Rollenänderung, die Mitgliedschaft hier wird nur täglich geprüft. Ist die Liste
-        // neuer und die Person steht nicht mehr darauf, zählt die Liste. Server-Admins brauchen keine Rolle und stehen evtl. nicht drauf.
         $orgs = Db::all(
             "SELECT o.id, o.slug, o.name, m.nick, m.role, m.can_plan,
                     EXISTS (SELECT 1 FROM bot_settings b WHERE b.org_id = o.id AND b.name = '" . BotSettings::SOS_CHANNEL . "') AS sos
-               FROM org_memberships m JOIN organizations o ON o.id = m.org_id
+               FROM org_memberships m JOIN organizations o ON o.id = m.org_id JOIN users u ON u.id = m.user_id
               WHERE m.user_id = ?
-                AND ((m.role = 'ADMIN' AND m.admin_via_role = 0) OR o.member_role_ids IS NULL OR o.allowlist_synced_at IS NULL OR o.allowlist_synced_at <= m.verified_at
-                     OR EXISTS (SELECT 1 FROM org_allowed_members a WHERE a.org_id = o.id AND a.discord_id = ?))
+                AND " . self::STILL_MEMBER . "
               ORDER BY o.name",
-            [$userId, $user['discord_id']],
+            [$userId],
         );
         return [
             'id' => $userId,

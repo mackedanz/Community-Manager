@@ -192,4 +192,112 @@ final class CockpitLinkTest extends DbTestCase
             $this->assertSame(422, $this->server('users', $bad)->status);
         }
     }
+
+    // --- Schiffsübersicht --------------------------------------------------------------------
+
+    private function ship(string $name, ?string $code): string
+    {
+        $id = new_id();
+        Db::insert('catalog_items', ['id' => $id, 'kind' => 'SHIP', 'slug' => strtolower($name), 'name' => $name, 'match_key' => strtolower($name), 'code_key' => $code, 'manufacturer' => 'Werft']);
+        return $id;
+    }
+
+    /** @param array<string,mixed> $extra */
+    private function own(string $user, ?string $ship, array $extra = []): void
+    {
+        Db::insert('owned_items', $extra + ['id' => new_id(), 'user_id' => $user, 'catalog_item_id' => $ship, 'kind' => 'SHIP']);
+    }
+
+    /** @return array<string,mixed> */
+    private function hangar(string $user, ?string $org = null): array
+    {
+        $r = $this->server('hangar', ['user' => $user, 'org' => $org ?? $this->org]);
+        $this->assertSame(200, $r->status, $r->body);
+        return json_decode($r->body, true);
+    }
+
+    public function testHangarListsOwnShipsAndSharedOnesOfTheOrg(): void
+    {
+        [$gladius, $polaris] = [$this->ship('Gladius', 'aegsgladius'), $this->ship('Polaris', 'rsipolaris')];
+        $ben = $this->mkUser(['name' => 'Ben']);
+        $this->join($ben['id'], ['nick' => 'eXpG_Ben']);
+        $this->own($this->anna['id'], $gladius, ['pledge_name' => 'GEHEIMES-PAKET', 'lti' => 1]);
+        $this->own($this->anna['id'], $gladius);
+        $this->own($ben['id'], $gladius, ['quantity' => 3]);
+        $this->own($ben['id'], $polaris);
+        $this->own($ben['id'], null, ['custom_name' => 'Eigenbau']);
+        $this->own($ben['id'], null, ['custom_name' => 'Helm', 'kind' => 'ITEM']);
+        Db::insert('import_logs', ['id' => new_id(), 'user_id' => $this->anna['id'], 'source' => 'X', 'created' => 1, 'updated' => 0, 'unmatched' => 0, 'created_at' => '2026-12-30 18:00:00']);
+        $this->assertSame([
+            'ships' => [
+                ['name' => 'Gladius', 'maker' => 'Werft', 'code' => 'aegsgladius', 'mine' => 2, 'others' => [['name' => 'eXpG_Ben', 'count' => 3]]],
+                ['name' => 'Eigenbau', 'maker' => null, 'code' => null, 'mine' => 0, 'others' => [['name' => 'eXpG_Ben', 'count' => 1]]],
+                ['name' => 'Polaris', 'maker' => 'Werft', 'code' => 'rsipolaris', 'mine' => 0, 'others' => [['name' => 'eXpG_Ben', 'count' => 1]]],
+            ],
+            'shared' => true,
+            'synced' => '2026-12-30T18:00:00Z',
+        ], $this->hangar($this->anna['id']));
+        $body = $this->server('hangar', ['user' => $this->anna['id'], 'org' => $this->org])->body;
+        foreach (['GEHEIMES-PAKET', $ben['id'], $ben['discord_id'], 'lti'] as $secret) {
+            $this->assertStringNotContainsString($secret, $body);
+        }
+    }
+
+    public function testHangarKeepsPrivateShipsPrivate(): void
+    {
+        $gladius = $this->ship('Gladius', 'aegsgladius');
+        $ben = $this->mkUser(['name' => 'Ben', 'hangar_visibility' => 'PRIVATE', 'membership_checked_at' => Time::nowDb()]);
+        $this->join($ben['id']);
+        $this->own($ben['id'], $gladius);
+        $this->assertSame([], $this->hangar($this->anna['id'])['ships'], 'privat heißt: auch ohne Namen nicht');
+        $mine = $this->hangar($ben['id']);
+        $this->assertSame([1, false], [$mine['ships'][0]['mine'], $mine['shared']], 'der Besitzer selbst sieht alles');
+        Db::run("UPDATE users SET hangar_visibility = 'QUATSCH' WHERE id = ?", [$ben['id']]);
+        $this->assertSame([], $this->hangar($this->anna['id'])['ships'], 'Unbekanntes gilt als privat');
+    }
+
+    public function testHangarNeverCrossesOrgs(): void
+    {
+        $gladius = $this->ship('Gladius', 'aegsgladius');
+        $other = new_id();
+        Db::insert('organizations', ['id' => $other, 'slug' => 'bravo', 'name' => 'Bravo', 'discord_guild_id' => 'g-b', 'created_by_id' => 'x']);
+        $bob = $this->mkUser(['name' => 'Bob', 'membership_checked_at' => Time::nowDb()]);
+        $this->join($bob['id'], ['org_id' => $other]);
+        $this->own($bob['id'], $gladius);
+        foreach ([[$this->anna['id'], $other], [$bob['id'], $this->org], ['gibtsnicht', $this->org], [$this->anna['id'], 'gibtsnicht']] as [$u, $o]) {
+            $r = $this->server('hangar', ['user' => $u, 'org' => $o]);
+            $this->assertSame(403, $r->status);
+            $this->assertStringNotContainsString('Bob', $r->body);
+        }
+        // Anna ist in beiden Orgas: Jede Anfrage zeigt trotzdem nur die Leute der gefragten.
+        $this->join($this->anna['id'], ['org_id' => $other]);
+        $this->assertSame([], $this->hangar($this->anna['id'])['ships']);
+        $this->assertSame('Bob', $this->hangar($this->anna['id'], $other)['ships'][0]['others'][0]['name']);
+    }
+
+    /** Wer laut neuerer Zugangsliste nicht mehr dazugehört, sieht nichts und wird nicht mehr genannt. */
+    public function testHangarFollowsTheAllowlist(): void
+    {
+        $ben = $this->mkUser(['name' => 'Ben', 'membership_checked_at' => Time::nowDb()]);
+        $this->join($ben['id']);
+        $this->own($ben['id'], $this->ship('Gladius', 'aegsgladius'));
+        $this->assertCount(1, $this->hangar($this->anna['id'])['ships']);
+        Db::run("UPDATE organizations SET member_role_ids = '1', allowlist_synced_at = ? WHERE id = ?", [Time::db(Time::now()->modify('+1 minute')), $this->org]);
+        Db::insert('org_allowed_members', ['org_id' => $this->org, 'discord_id' => $this->anna['discord_id']]);
+        $this->assertSame([], $this->hangar($this->anna['id'])['ships']);
+        $this->assertSame(403, $this->server('hangar', ['user' => $ben['id'], 'org' => $this->org])->status);
+    }
+
+    public function testHangarNeedsKeyAndValidInput(): void
+    {
+        $ok = ['user' => $this->anna['id'], 'org' => $this->org];
+        foreach ([null, 'falsch', ''] as $key) {
+            $this->assertSame(401, $this->server('hangar', $ok, $key)->status);
+        }
+        foreach ([[], ['user' => $ok['user']], ['user' => 5, 'org' => $ok['org']], ['user' => ['x'], 'org' => 'x'], ['user' => str_repeat('x', 33), 'org' => $ok['org']]] as $bad) {
+            $this->assertSame(422, $this->server('hangar', $bad)->status);
+        }
+        Env::set('LOGIN_REQUIRES_ALLOWLIST', '1');
+        $this->assertSame(403, $this->server('hangar', $ok)->status, 'darf sich nicht anmelden');
+    }
 }
